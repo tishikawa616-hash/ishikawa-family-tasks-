@@ -1,8 +1,8 @@
 // 画面と、保存した番組を、電波のない場所でも使えるようにする。
-const SHELL = 'mimimana-shell-1', AUDIO = 'mimimana-audio'
+const SHELL = 'mimimana-shell-2', AUDIO = 'mimimana-audio'
 const FILES = ['./', 'style.css', 'app.js', 'live.js', 'manifest.webmanifest', 'icon-192.png', 'data/catalog.json']
 self.addEventListener('install', e => e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting())))
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('mimimana-shell') && x !== SHELL).map(x => caches.delete(x)))).then(() => self.clients.claim())))
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== SHELL && x !== AUDIO).map(x => caches.delete(x)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url)
   if (e.request.method !== 'GET' || (u.origin !== location.origin && !/fonts\.(googleapis|gstatic)\.com$/.test(u.host))) return

@@ -78,35 +78,43 @@ ${search ? '必ずウェブで新しい情報を調べてから書いてくだ�
   }
 
   // Claudeの声での再生。<audio>と同じように扱える最小の形にそろえる。
+  // 台本は8セリフずつ渡し、残り4セリフになったら次を足す。一度に全部渡すと、利用量の上限で丸ごと断られることがあるため。
   function speaker(tts, on) {
-    let run = 0, ep = null, i = 0, ms = 0, rate = 1, playing = false, paused = false
-    tts.onLine(({ id }) => { if (!playing) return; const [r, n] = String(id).split(':').map(Number); if (r === run) { i = n; ms = 0; on.time() } })
+    let run = 0, ep = null, i = 0, ms = 0, sent = 0, q = [], rate = 1, playing = false, paused = false
+    const give = (me, first) => {
+      const a = sent, part = ep.lines.slice(a, sent = Math.min(ep.lines.length, a + 8)).map(([t, who, text], k) => ({
+        text, voice: VOICE[who], language: 'ja', id: `${me}:${a + k}`, ...(ep.chapters.some(c => c.t === t) ? { gapBeforeMs: 700 } : {})
+      }))
+      const p = tts[first ? 'speak' : 'add'](part, { rate, language: 'ja' }); p.catch(() => {}); q.push(p)
+    }
+    tts.onLine(({ id }) => { const [r, n] = String(id).split(':').map(Number); if (r !== run || !playing) return; i = n; ms = 0; on.time(); if (n >= sent - 4 && sent < ep.lines.length) give(run) })
     tts.onPosition(p => { if (playing) { ms = p.ms; on.time() } })
     async function from(n) {
       const me = ++run
-      i = Math.max(0, Math.min(n, ep.lines.length - 1)); ms = 0; playing = true; paused = false; on.state()
-      const part = ep.lines.slice(i).map(([, who, text], k) => ({ text, voice: VOICE[who], language: 'ja', id: `${me}:${i + k}` }))
-      try { await tts.speak(part, { rate, language: 'ja' }) } catch (e) {
+      i = sent = Math.max(0, Math.min(n, ep.lines.length - 1)); ms = 0; q = []; playing = true; paused = false; on.state(); give(me, true)
+      try {
+        while (q.length) { await q.shift(); if (me !== run) return; if (!q.length && sent < ep.lines.length) give(me) }
+      } catch (e) {
         if (me !== run) return
-        playing = paused = false; on.state()
-        if (!['stopped', 'viewer_stopped', 'replaced', 'aborted'].includes(e?.code)) on.error(WHY[e?.code] || '音声を再生できませんでした。もう一度、再生を押してください。')
-        return
+        run++; const was = playing; playing = paused = false; on.state()
+        return on.fail(e?.code === 'stopped' ? e.reason || 'stopped' : e?.code || 'upstream_error', was)
       }
-      if (me === run) { playing = false; on.state(); on.ended() }
+      playing = false; on.state(); on.ended()
     }
+    const halt = () => { if (playing || paused) { run++; tts.stop().catch(() => {}) } playing = paused = false }
     return {
-      load(e, t = 0) { if (playing || paused) { run++; tts.stop() } ep = e; playing = paused = false; this.seek(t, true) },
+      load(e, t = 0) { halt(); ep = e; this.seek(t, true) },
       get paused() { return !playing },
-      get time() { const l = ep?.lines[i]; if (!l) return 0; const end = ep.lines[i + 1]?.[0] ?? ep.sec; return Math.min(end, l[0] + ms / 1000 * rate) },
-      play() { if (paused) { paused = false; playing = true; tts.resume(); on.state() } else from(i) },
-      pause() { if (playing) { tts.pause(); playing = false; paused = true; on.state() } },
-      stop() { if (playing || paused) { run++; tts.stop() } playing = paused = false },
+      get time() { const l = ep?.lines[i]; if (!l) return 0; const end = ep.lines[i + 1]?.[0] ?? ep.sec; return Math.min(end - .05, l[0] + ms / 1000 * rate) },
+      play() { if (paused) { paused = false; playing = true; tts.resume().catch(() => {}); on.state() } else if (ep) from(i) },
+      pause() { if (playing) { tts.pause().catch(() => {}); playing = false; paused = true; on.state() } },
+      stop: halt,
       seek(t, quiet) {
         let n = ep.lines.findIndex((l, k) => t < (ep.lines[k + 1]?.[0] ?? Infinity)); if (n < 0) n = 0
         if (!quiet && t < this.time && n === i && n > 0 && ms < 2000) n--  // 短く戻る操作で同じセリフに留まらないように
-        if (playing) from(n); else { if (paused) { run++; tts.stop(); paused = false } i = n; ms = 0; on.time() }
+        if (playing) from(n); else { if (paused) halt(); i = n; ms = 0; on.time() }
       },
-      set rate(r) { rate = Math.max(.7, Math.min(1.5, r)); if (playing) try { tts.setRate(rate) } catch {} }
+      set rate(r) { rate = Math.max(.7, Math.min(1.5, r)); if (playing) tts.setRate?.(rate)?.catch?.(() => {}) }
     }
   }
 

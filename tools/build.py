@@ -19,9 +19,11 @@ VOICES = {  # 表示名: (スタイルID, 話速, 抑揚, クレジット)
     '聞き手': (8, 1.0, 1.0, 'VOICEVOX:春日部つむぎ'),
 }
 LOUD = 'volume=6.5dB,alimiter=limit=0.84:attack=2:release=60:level=false'  # 作業音の中でも聴こえる音量(約-17LUFS)
-GAP_LINE, GAP_CHAPTER = 0.32, 0.55
-VERSION = '1'  # 音の作り方を変えたら上げる(全話が作り直しになる)
+GAP_LINE, GAP_ASK, GAP_CHAPTER = 0.3, 0.18, 0.55  # セリフの後、質問の後、章の前
+PAUSE = re.compile(r'[、。？！?!…]+[」』）]*')
+VERSION = '2'  # 音の作り方を変えたら上げる(全話が作り直しになる)
 ONE = ('id', 'title', 'category', 'level', 'date', 'summary')
+COLOR = {'ビジネス': '#ff7a1a', '財務': '#e23b5a', 'AI': '#3d5afe', '雑学': '#00a38d'}  # ジャケットの地の色(台本の color: で変えられる)
 CATEGORIES, LEVELS = ('ビジネス', '財務', 'AI', '雑学'), ('最新', '基礎', '活用', '雑学')
 
 
@@ -39,7 +41,7 @@ def parse(path):
             sys.exit(f'{path.name}:{n} 書式が読めません: {s[:30]}')
         if key in VOICES and ep['chapters']:
             ep['lines'].append((key, val))
-        elif key in ONE:
+        elif key in ONE or key == 'color':
             ep[key] = val
         elif key == 'point':
             ep['points'].append(val)
@@ -55,6 +57,8 @@ def parse(path):
         sys.exit(f'{path.name} 不足: {missing or "セリフ"}')
     if ep['id'] != path.stem or ep['category'] not in CATEGORIES or ep['level'] not in LEVELS:
         sys.exit(f'{path.name} id・category・level を確認してください')
+    if not re.fullmatch(r'#[0-9a-f]{6}', ep.setdefault('color', COLOR[ep['category']])):
+        sys.exit(f'{path.name} color は #rrggbb で書いてください')
     if ep['level'] == '最新' and not ep['sources']:
         sys.exit(f'{path.name} 最新の回には source が必要です')
     return ep
@@ -85,7 +89,18 @@ def query(who, text):
     q = json.loads(post('/audio_query', text=text, speaker=style))
     q.update(speedScale=speed, intonationScale=tone, prePhonemeLength=0.05, postPhonemeLength=0.08,
              outputSamplingRate=RATE, outputStereo=False)
+    breathe(text, q['accent_phrases'])
     return style, q
+
+
+def breathe(text, phrases):
+    """間を整える。そのままだと読点でも句点と同じだけ止まり、ぶつ切りに聞こえるため、読点は短く、句点は長くする。"""
+    marks = [m.group() for m in PAUSE.finditer(text) if m.end() < len(text)]
+    rests = [p['pause_mora'] for p in phrases if p.get('pause_mora')]
+    for i, r in enumerate(rests):
+        comma = marks[i].startswith('、') if len(marks) == len(rests) else True
+        n = r['vowel_length']
+        r['vowel_length'] = min(0.2, max(0.09, n * 0.45)) if comma else min(0.5, max(0.36, n * 1.15))
 
 
 def voice(line):
@@ -117,13 +132,13 @@ def build(ep, table, pool):
         if i in starts:
             starts[i]['t'] = t
         out.append([t, ep['lines'][i][0], ep['lines'][i][1]])
-        pcm += wav + hush(GAP_LINE)
+        pcm += wav + hush(GAP_ASK if ep['lines'][i][1].endswith('？') else GAP_LINE)
     pcm += chime([783.99, 659.25, 523.25], 1.6)
     if sys.byteorder == 'big':
         pcm.byteswap()
     tmp = AUDIO / f'{ep["id"]}.tmp.mp3'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-                    '-af', LOUD, '-b:a', '48k', '-metadata', f'title={ep["title"]}', '-metadata', 'artist=みみまな',
+                    '-af', LOUD, '-b:a', '64k', '-metadata', f'title={ep["title"]}', '-metadata', 'artist=みみまな',
                     '-metadata', 'comment=' + ' / '.join(v[3] for v in VOICES.values()), str(tmp)],
                    input=pcm.tobytes(), check=True)
     tmp.replace(AUDIO / f'{ep["id"]}.mp3')
@@ -163,7 +178,7 @@ def main():
             chapters = [{'t': c['t'], 'title': c['title']} for c in ep['chapters']]
             dump(meta, {'key': key, 'sec': sec, 'chapters': chapters, 'lines': lines})
             print(f'{ep["id"]}  {sec / 60:.1f}分', flush=True)
-        catalog.append({k: ep[k] for k in ONE} | {'points': ep['points'], 'sources': ep['sources'], 'sec': sec, 'v': key})
+        catalog.append({k: ep[k] for k in ONE} | {'color': ep['color'], 'points': ep['points'], 'sources': ep['sources'], 'sec': sec, 'v': key})
     ids = {e['id'] for e in catalog}
     for f in [*AUDIO.glob('*.mp3'), *DATA.glob('*.json')]:
         if f.stem not in ids and f.name != 'catalog.json':

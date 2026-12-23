@@ -8,8 +8,9 @@
 2. `content/episodes/<id>.md` を書く。id はファイル名と同じ。最新の回は `YYYYMMDD-名前`、それ以外は `ai-` `fin-` `biz-` `triv-` と連番。
 3. `python3 tools/voicevox.py` を裏で起動する。
 4. `python3 tools/build.py --kana --only <id>` の仮名を全行読み、誤読を `content/readings.txt` で直す。人名、漢字一文字の語、「方(かた/ほう)」「間」「角」「章」で間違えやすい。
-5. `python3 tools/build.py`。4コアで、1本あたり2分ほど。
-6. `public/` をブラウザで開いて確かめる。
+5. `python3 tools/build.py`。4コアで、1本あたり1〜2分。
+6. `node tools/covers.mjs` でジャケットを作る。`tools/covers.mjs` の `ART` に絵を足すと、その絵になる(無ければ題名を組んだもの)。平らな色面、大きな形ひとつ、文字は6字まで。小さく表示しても分かること。
+7. `public/` をブラウザで開いて確かめる。
 
 古くなった最新の回は、台本を消して `build.py` を動かすと音声も消える。
 
@@ -21,6 +22,7 @@ title: 25字くらいまで
 category: ビジネス | 財務 | AI | 雑学
 level: 最新 | 基礎 | 活用 | 雑学
 date: 2026-12-23
+color: #ff7a1a   (ジャケットと画面の色。省くとジャンルの色)
 summary: 一、二文
 point: 要点(3つ)
 source: 名前 | https://…   (最新の回は必須)
@@ -44,4 +46,6 @@ source: 名前 | https://…   (最新の回は必須)
 - 音の作り方を変えたら `build.py` の `VERSION` を上げる(全話を作り直す)。
 - 声を替えるときは利用規約とクレジット表記を確認する。画面のクレジットは `VOICES` から自動で出る。
 - `public/live.js` は Claude のページとして開いたときだけ働く。ふつうのブラウザでは何もしない。
+- 声は二通り。Claudeの声(`tts`)はClaudeのページの中だけで使え、音声ファイルにはできず、画面を離れると止まる。そのときは録音の声(VOICEVOX)が同じセリフから続ける。
+- 画面は黒い地で、色はジャケットと `color:` から取る(`--c`)。新しい色を足さない。
 - 画面のファイルを増やしたら `public/sw.js` の `FILES` にも足す。
