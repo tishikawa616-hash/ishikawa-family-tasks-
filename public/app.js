@@ -16,7 +16,8 @@ let sleepAt = 0, sleepEnd = false, making = null, wantSeek = 0, lineNow = -1, lo
 const sw = 'serviceWorker' in navigator && !window.claude && location.protocol.startsWith('http')
 
 // ---- 再生。claude なら Claudeの声(voice)、それ以外は音声ファイル(A) ----
-const paused = () => claude ? (voice?.paused ?? true) : A.paused
+let coming = false   // 次の回を読み込み中で、終わりしだい再生する。画面では再生中として扱う
+const paused = () => coming ? false : claude ? (voice?.paused ?? true) : A.paused
 const time = () => claude ? (voice?.time ?? 0) : (wantSeek || A.currentTime)
 const total = () => !claude && isFinite(A.duration) && A.duration || cur?.sec || 0
 const all = () => [...mine, ...eps], find = id => all().find(e => e.id === id)
@@ -29,16 +30,17 @@ async function load(ep, start) {
   const no = ++loadNo
   keep(); voice?.stop(); A.pause()
   cur = ep; body = ep.live ? ep : null; lineNow = -1; say('')
+  coming = !!start
   claude = !!ep.live || (!!voice && prefer() === 'claude' && !document.hidden)
   const p = pos[ep.id], t = p && !p.done && p.t < ep.sec - 8 ? p.t : 0
   box.set('last', ep.id); face(); media()
   if (claude) { A.removeAttribute('src'); wantSeek = 0 } else file(t)
-  if (start && !claude) play()
+  if (coming && !claude) play()
   draw()
   if (!ep.live) { const b = await words(ep); if (no !== loadNo) return; body = b }
   if (claude) {
     if (!body.lines.length) { claude = false; file(t) } else voice?.load({ ...ep, ...body }, t)
-    if (start) play()
+    if (coming) play()
   }
   script(); tick()
 }
@@ -49,11 +51,12 @@ async function words(ep) {
 }
 function file(t) { wantSeek = t; A.src = `audio/${cur.id}.mp3`; A.playbackRate = A.defaultPlaybackRate = +$('rate').value }
 function play() {
+  coming = false
   if (!cur) return
   if (claude) return voice ? (own && !soundOn ? (waiting = true, location.hash = 'playing', tts.soundButton($('sound')).catch(() => {}), say('画面のスピーカーのボタンを押すと、Claudeの声で始まります。')) : voice.play()) : say('この回は、Claudeの中で開くと声で聴けます。')
   A.play().catch(e => { if (e.name === 'NotAllowedError') say('再生ボタンを押すと始まります。'); else if (e.name !== 'AbortError') say('音声を読み込めませんでした。通信の状態を確かめて、もう一度押してください。') })
 }
-const pause = () => claude ? voice?.pause() : A.pause()
+const pause = () => { const was = coming; coming = false; claude ? voice?.pause() : A.pause(); if (was) state() }
 const toggle = () => cur ? paused() ? play() : pause() : load(next(), true)
 function seek(t) {
   if (!cur) return
