@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>みみまな</title>
+<meta name="claude:search" content="ビジネス、財務、AI、雑学を、二人の対話で聴いて学ぶ音声番組のプレイヤー。カセットテープ風の画面で再生し、速度、スリープタイマー、連続再生、台本の表示を使える。知りたいテーマを入れると、その場で最新情報を調べて新しい番組を作る。ポッドキャスト、オーディオ学習、ラジオのようなアプリ。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="作業しながら、耳で学ぶ。ビジネス・財務・AI・雑学の音声番組。">
+<meta name="theme-color" content="#27479b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yusei+Magic&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section class="deck" id="deck" aria-label="プレイヤー">
+  <header><h1>みみまな</h1><p id="stat">作業しながら、耳で学ぶ</p></header>
+
+  <div class="tape" id="tape">
+    <div class="label"><i id="stripe"></i><strong id="title">読み込んでいます</strong><span id="meta"></span></div>
+    <svg viewBox="0 0 400 104" aria-hidden="true">
+      <rect x="62" y="6" width="276" height="92" rx="46" fill="#10131a"/>
+      <clipPath id="win"><rect x="66" y="10" width="268" height="84" rx="42"/></clipPath>
+      <g clip-path="url(#win)">
+        <circle id="r1" cx="112" cy="52" r="60" fill="#5b3a29"/><circle id="r2" cx="288" cy="52" r="24" fill="#5b3a29"/>
+        <path d="M66 10h268v18H66z" fill="#fff" opacity=".07"/>
+      </g>
+      <g class="hub" style="transform-origin:112px 52px"><circle cx="112" cy="52" r="22" fill="#eef0f2"/><path d="M112 33v9M112 62v9M95.500 42.500l7.800 4.500M120.700 57l7.800 4.500M95.500 61.500l7.800-4.500M120.700 47l7.800-4.500" stroke="#10131a" stroke-width="5"/></g>
+      <g class="hub" style="transform-origin:288px 52px"><circle cx="288" cy="52" r="22" fill="#eef0f2"/><path d="M288 33v9M288 62v9M271.500 42.500l7.800 4.500M296.700 57l7.800 4.500M271.500 61.500l7.800-4.500M296.700 47l7.800-4.500" stroke="#10131a" stroke-width="5"/></g>
+    </svg>
+  </div>
+
+  <p class="now" id="now" aria-live="off"></p>
+  <div class="seek"><input type="range" id="seek" min="0" max="100" value="0" step="1" aria-label="再生位置"><div id="ticks" aria-hidden="true"></div></div>
+  <div class="time"><span id="t0">0:00</span><span id="t1">0:00</span></div>
+
+  <div class="keys">
+    <button id="prev" aria-label="前の章へ"><svg viewBox="0 0 24 24"><path d="M6 5h2.500v14H6zM20 5v14L9.500 12z"/></svg></button>
+    <button id="back" aria-label="15秒戻る"><b>−15</b></button>
+    <button id="play" aria-label="再生"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="fwd" aria-label="15秒進む"><b>＋15</b></button>
+    <button id="next" aria-label="次の章へ"><svg viewBox="0 0 24 24"><path d="M15.500 5H18v14h-2.500zM4 5v14l10.500-7z"/></svg></button>
+  </div>
+
+  <div class="opts">
+    <label>速さ<select id="rate"><option value=".8">0.8倍</option><option value="1" selected>1倍</option><option value="1.15">1.15倍</option><option value="1.25">1.25倍</option><option value="1.5">1.5倍</option><option value="1.75">1.75倍</option><option value="2">2倍</option></select></label>
+    <label>おやすみ<select id="sleep"><option value="0">なし</option><option value="end">この回まで</option><option value="15">15分</option><option value="30">30分</option><option value="60">60分</option><option value="90">90分</option></select></label>
+    <label class="sw"><input type="checkbox" id="auto" checked><span></span>続けて再生</label>
+  </div>
+  <p class="msg" id="msg" role="status"></p>
+  <button class="line" id="showtext" aria-expanded="false" aria-controls="script">台本を見る</button>
+  <div class="script" id="script" hidden></div>
+</section>
+
+<main>
+  <section class="make" id="make" hidden>
+    <h2>いま知りたいことを番組にする</h2>
+    <p>最新の情報を調べて、数分の対話にして読み上げます。</p>
+    <div class="chips" id="ideas"></div>
+    <form id="ask">
+      <input id="topic" type="text" maxlength="120" placeholder="例：インボイスの2027年からの変更点" aria-label="テーマ" autocomplete="off">
+      <select id="len" aria-label="長さ"><option value="3">約3分</option><option value="5" selected>約5分</option><option value="8">約8分</option></select>
+      <button>作って聴く</button>
+    </form>
+    <p id="making" role="status" hidden><span></span><button class="line" id="cancel">やめる</button></p>
+  </section>
+
+  <section>
+    <div class="top"><h2>番組棚</h2><button id="mix">まだ聴いていない回を流す</button></div>
+    <div class="chips" id="cats" role="group" aria-label="ジャンル"></div>
+    <div class="find"><input id="q" type="search" placeholder="番組をさがす" aria-label="番組をさがす"><label class="sw"><input type="checkbox" id="fresh"><span></span>聴き終えた回を隠す</label></div>
+    <ul id="list"></ul>
+    <p id="none" hidden>当てはまる番組がありません。ジャンルか検索の言葉を変えてください。</p>
+  </section>
+  <footer>
+    <p>音声 <span id="credit"></span></p>
+    <p>台本はAIが作成しています。最新の回は出典を開いて確認してください。税務や投資の個別の判断は、専門家や公的機関にご相談ください。</p>
+  </footer>
+</main>
+
+<div class="mini" id="mini" hidden><button id="mplay" aria-label="再生"><svg viewBox="0 0 24 24"><path id="micon" d="M7 4v16l13-8z"/></svg></button><a href="#deck" id="mtitle"></a></div>
+<audio id="audio" preload="metadata"></audio>
+<script src="live.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
